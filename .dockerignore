@@ -1,0 +1,39 @@
+# Python virtual environments
+.venv/
+venv/
+
+# Python cache
+**/__pycache__/
+**/*.py[cod]
+
+# Version control
+.git/
+.gitignore
+
+# Secrets and credentials
+**/.env
+**/.env.*
+**/credentials.json
+**/service-account*.json
+**/application_default_credentials.json
+**/*.pem
+**/*.key
+
+# Testing
+tests/
+pytest.ini
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Learning and experimentation
+scripts/experiments/
+Learning Notes - AI Engg.csv
+
+# IDE and operating system
+.idea/
+.vscode/
+**/.DS_Store
+
+# Logs
+**/*.log
