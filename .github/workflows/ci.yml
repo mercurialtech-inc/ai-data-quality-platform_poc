@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      DB_HOST: "127.0.0.1"
+      DB_PORT: "1"
+      DB_NAME: ci_placeholder
+      DB_USER: ci_user
+      DB_PASSWORD: ci_password
+      GEMINI_API_KEY: ci_dummy_key
+      GEMINI_MODEL: gemini-3.5-flash-lite
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.13"
+
+      - name: Install dependencies
+        run: uv sync --locked --all-groups --python 3.11
+
+      - name: Run tests
+        run: uv run --no-sync python -m pytest -q
