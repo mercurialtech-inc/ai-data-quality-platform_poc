@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -14,11 +15,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci_admin
+          POSTGRES_PASSWORD: ci_admin_password
+          POSTGRES_DB: ai_dq_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci_admin -d ai_dq_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     env:
       DB_HOST: "127.0.0.1"
-      DB_PORT: "1"
-      DB_NAME: ci_placeholder
-      DB_USER: ci_user
+      DB_PORT: "5432"
+      DB_NAME: ai_dq_test
+      DB_USER: ai_dq_user
       DB_PASSWORD: ci_password
       GEMINI_API_KEY: ci_dummy_key
       GEMINI_MODEL: gemini-3.5-flash-lite
@@ -36,6 +52,24 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --locked --all-groups --python 3.11
+
+      - name: Bootstrap PostgreSQL
+        run: |
+          docker exec -i "${{ job.services.postgres.id }}" \
+            psql -U ci_admin -d ai_dq_test -v ON_ERROR_STOP=1 \
+            < scripts/bootstrap_ci_db.sql
+
+      - name: Run database migrations
+        env:
+          DB_MIGRATION_USER: ai_dq_migrator
+          DB_MIGRATION_PASSWORD: ci_migrator_password
+        run: uv run --no-sync alembic upgrade head
+
+      - name: Grant application permissions
+        run: |
+          docker exec "${{ job.services.postgres.id }}" \
+            psql -U ci_admin -d ai_dq_test -v ON_ERROR_STOP=1 \
+            -c "GRANT SELECT, INSERT ON dq.business_definitions TO ai_dq_user;"
 
       - name: Run tests
         run: uv run --no-sync python -m pytest -q
