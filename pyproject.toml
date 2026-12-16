@@ -23,6 +23,7 @@ migration = [
     "alembic==1.20.1",
 ]
 experiments = [
+    "langchain-text-splitters==1.2.0",
     "pandas==3.1.1",
 ]
 
