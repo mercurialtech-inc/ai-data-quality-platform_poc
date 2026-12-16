@@ -71,6 +71,8 @@ def test_ingest_preserves_parents_and_pairs_each_child_with_its_vector():
         instance=True,
     )
 
+    embedder.model = "test-model"
+    embedder.dimensions = 3
     embedder.embed.side_effect = vectors
 
     # 7. Prepare expected output
@@ -81,7 +83,11 @@ def test_ingest_preserves_parents_and_pairs_each_child_with_its_vector():
         embedded_chunks=[
             EmbeddedChunk(
                 content=child.page_content,
-                metadata=child.metadata.copy(),
+                metadata={
+                        **child.metadata,
+                        "embedding_model": "test-model",
+                        "embedding_dimensions": 3,
+                },
                 embedding=vector,
             )
             for child, vector in zip(
@@ -179,6 +185,9 @@ def test_embedding_failure_stops_ingestion_without_partial_result(
     )
 
     # Fail on the first, second or third embedding call
+    embedder.model = "test-model"
+    embedder.dimensions = 2
+
     embedder.embed.side_effect = (
         [[0.1, 0.2]] * failed_index
         + [TimeoutError("timeout")]

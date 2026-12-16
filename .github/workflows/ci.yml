@@ -17,7 +17,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:18
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: ci_admin
           POSTGRES_PASSWORD: ci_admin_password
@@ -69,7 +69,12 @@ jobs:
         run: |
           docker exec "${{ job.services.postgres.id }}" \
             psql -U ci_admin -d ai_dq_test -v ON_ERROR_STOP=1 \
-            -c "GRANT SELECT, INSERT ON dq.business_definitions TO ai_dq_user;"
+            -c "GRANT SELECT, INSERT ON TABLE
+                dq.business_definitions,
+                dq.policy_versions,
+                dq.document_parents,
+                dq.document_chunks
+                TO ai_dq_user;"
 
       - name: Run tests
         run: uv run --no-sync python -m pytest -q

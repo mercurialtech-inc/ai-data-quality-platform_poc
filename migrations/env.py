@@ -6,6 +6,7 @@ from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import URL
 
 from database_models import Base
+import document_database_models
 
 
 config = context.config
