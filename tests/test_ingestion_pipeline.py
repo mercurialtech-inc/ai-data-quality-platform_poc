@@ -118,7 +118,11 @@ def test_real_chunking_and_embedding_adapter(size):
 
         assert embedded.content == child.page_content
 
-        assert embedded.metadata == child.metadata
+        assert embedded.metadata == {
+            **child.metadata,
+            "embedding_model": "test-model",
+            "embedding_dimensions": 3,
+        }
 
         assert embedded.embedding == vector_for(
             child.page_content

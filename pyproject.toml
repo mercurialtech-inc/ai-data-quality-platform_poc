@@ -12,6 +12,7 @@ dependencies = [
     "google-cloud-bigquery==3.47.0",
     "google-api-core==2.44.0",
     "sqlglot==30.35.0",
+    "pgvector>=0.5.1",
 ]
 
 [dependency-groups]

@@ -9,6 +9,11 @@ BEGIN
     END IF;
 END $$;
 
+-- Enable extensions required by document persistence.
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
 -- Create separate migration and application roles.
 CREATE ROLE ai_dq_migrator
     LOGIN PASSWORD 'ci_migrator_password';
