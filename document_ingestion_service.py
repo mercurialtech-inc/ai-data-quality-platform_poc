@@ -45,21 +45,22 @@ if __name__ == "__main__":
     # 1. Create a test document
     document = Document(
         page_content="""
-# Accounting Policy
+                        # Accounting Policy
 
-## Business Definitions
+                        ## Business Definitions
 
-### Gross Revenue
-Gross Revenue includes successfully completed payments.
-Failed and cancelled payments are excluded.
+                        ### Gross Revenue
+                        Gross Revenue includes successfully completed payments.
+                        Failed and cancelled payments are excluded.
 
-### Net Revenue
-Net Revenue equals Gross Revenue less processed refunds.
-Pending refunds are excluded.
-""",
+                        ### Net Revenue
+                        Net Revenue equals Gross Revenue less processed refunds.
+                        Pending refunds are excluded.
+                    """,
         metadata={
             "policy_id": "LAUNDRY_RECON",
             "document_version": "V3",
+            "document_name": "Accounting Policy",
             "document_type": "business_policy",
             "source_file": "test_policy.md",
             "evaluation_snapshot": "2026-11-20",

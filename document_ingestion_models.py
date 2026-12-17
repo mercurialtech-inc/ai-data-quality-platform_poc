@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 from langchain_core.documents import Document
+from uuid import UUID
 
 
 class ChunkingResult(BaseModel):
@@ -15,3 +16,7 @@ class EmbeddedChunk(BaseModel):
 class IngestionResult(BaseModel):
     parents: dict[str, Document]
     embedded_chunks: list[EmbeddedChunk]
+
+class PolicyVersionLookup(BaseModel):
+    policy_version_id: UUID
+    content_hash: str
