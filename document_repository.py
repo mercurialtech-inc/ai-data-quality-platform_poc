@@ -1,9 +1,10 @@
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.engine import Engine, Connection
 from sqlalchemy.orm import Session
+from datetime import date, timedelta
 
 from document_database_models import PolicyVersionORM, DocumentParentORM, DocumentChunkORM
-from document_ingestion_models import PolicyVersionLookup, EmbeddedChunk, IngestionResult
+from document_ingestion_models import PolicyVersionLookup, EmbeddedChunk, IngestionResult, PolicyApprovalResult
 from uuid import UUID, uuid5, NAMESPACE_URL
 from langchain_core.documents import Document
 from hash_utils import calculate_content_hash
@@ -177,7 +178,6 @@ class PostgreSQLDocumentRepository:
 
         document_policy = self._build_policy_version(document, content_hash, policy_version_uuid)
 
-
         document_parents = self._build_parents(result.parents, policy_version_uuid)
 
         document_chunks = self._build_chunks(result.embedded_chunks)
@@ -195,3 +195,113 @@ class PostgreSQLDocumentRepository:
                 session.add_all(document_chunks)
 
         return policy_version_uuid
+
+    def reject_policy(self, policy_version_id: UUID) -> PolicyApprovalResult:
+
+        with Session(self._engine) as session:
+
+            with session.begin():
+
+                statement = (
+                    update(PolicyVersionORM)
+                    .where(
+                        PolicyVersionORM.policy_version_id == policy_version_id,
+                        PolicyVersionORM.approval_status == "draft"
+                    )
+                    .values(
+                        approval_status="rejected",
+                    )
+                    .returning(
+                        PolicyVersionORM.policy_version_id,
+                        PolicyVersionORM.approval_status,
+                        PolicyVersionORM.effective_from,
+                        PolicyVersionORM.effective_to
+                    )
+                )
+
+                record = session.execute(
+                    statement
+                ).one_or_none()
+
+                if record is None:
+                    raise ValueError(
+                        "No draft record found for the policy."
+                    )
+
+                result = PolicyApprovalResult(
+                policy_version_id = record.policy_version_id,
+                approval_status = record.approval_status,
+                effective_from = record.effective_from,
+                effective_to = record.effective_to
+                )
+
+        return result
+
+    def approve_policy(self, policy_version_id: UUID, effective_from: date) -> PolicyApprovalResult:
+
+        with Session(self._engine) as session:
+            with session.begin():
+
+                statement = (
+                    select(PolicyVersionORM)
+                    .where(PolicyVersionORM.policy_version_id == policy_version_id)
+                    .with_for_update()
+                )
+
+                draft = session.execute(
+                    statement
+                ).scalar_one_or_none()
+
+                if draft is None or draft.approval_status != "draft":
+                    raise ValueError("Policy version does not exist or is not in draft status")
+
+                statement = (
+                    select(PolicyVersionORM)
+                    .where(
+                        PolicyVersionORM.policy_id == draft.policy_id,
+                        PolicyVersionORM.approval_status == "approved"
+                        )
+                    .order_by(PolicyVersionORM.effective_from.desc())
+                    .limit(1)
+                    .with_for_update()
+                )
+
+                previous = session.execute(
+                    statement
+                ).scalar_one_or_none()
+
+                if previous is not None:
+
+                    if effective_from <= previous.effective_from:
+                        raise ValueError(
+                            "Effective date must be after the previous "
+                            "approved version's start date."
+                        )
+
+                    if (
+                        previous.effective_to is not None
+                        and effective_from <= previous.effective_to
+                    ):
+                        raise ValueError(
+                            "Effective date overlaps with an existing "
+                            "approved policy."
+                        )
+
+                    if previous.effective_to is None:
+
+                        previous.effective_to = effective_from - timedelta(days=1)
+
+                        session.flush()
+
+                draft.approval_status = "approved"
+                draft.effective_from = effective_from
+                draft.effective_to = None
+
+                result = PolicyApprovalResult(
+                    policy_version_id = draft.policy_version_id,
+                    approval_status = draft.approval_status,
+                    effective_from = draft.effective_from,
+                    effective_to = draft.effective_to
+                )
+
+            return result

@@ -16,6 +16,9 @@ from document_database_models import (
     DocumentChunkORM
 )
 from hash_utils import calculate_content_hash
+from datetime import date
+from sqlalchemy import insert
+from unittest.mock import patch
 
 
 @pytest.fixture
@@ -311,3 +314,276 @@ def test_rollback_when_chunk_insertion_fails(
     )
 
     assert existing is None
+
+@pytest.fixture
+def approval_setup(db_connection):
+
+    repository = PostgreSQLDocumentRepository(db_connection)
+
+    policy_id = f"TEST_APPROVAL_{uuid4()}"
+
+    def create_draft(version):
+
+        version_id = uuid4()
+
+        statement = insert(PolicyVersionORM).values(
+            policy_version_id=version_id,
+            policy_id=policy_id,
+            document_version=version,
+            document_name="Test Accounting Policy",
+            document_type="business_policy",
+            source_file="test_policy.md",
+            content_hash=calculate_content_hash(version),
+            approval_status="draft"
+        )
+
+        db_connection.execute(statement)
+
+        return version_id
+
+    return repository, create_draft
+
+def test_first_policy_approval(
+    approval_setup,
+    db_connection
+):
+
+    repository, create_draft = approval_setup
+
+    version_id = create_draft("V1")
+
+    result = repository.approve_policy(
+        version_id,
+        date(2026, 1, 1)
+    )
+
+    assert result.policy_version_id == version_id
+    assert result.approval_status == "approved"
+    assert result.effective_from == date(2026, 1, 1)
+    assert result.effective_to is None
+
+    status = db_connection.execute(
+        select(PolicyVersionORM.approval_status)
+        .where(
+            PolicyVersionORM.policy_version_id == version_id
+        )
+    ).scalar_one()
+
+    assert status == "approved"
+
+def test_approval_closes_previous_version(
+    approval_setup,
+    db_connection
+):
+
+    repository, create_draft = approval_setup
+
+    v1 = create_draft("V1")
+    v2 = create_draft("V2")
+
+    repository.approve_policy(v1, date(2026, 1, 1))
+
+    result = repository.approve_policy(
+        v2,
+        date(2027, 1, 1)
+    )
+
+    previous = db_connection.execute(
+        select(
+            PolicyVersionORM.approval_status,
+            PolicyVersionORM.effective_to
+        ).where(
+            PolicyVersionORM.policy_version_id == v1
+        )
+    ).one()
+
+    assert previous.approval_status == "approved"
+    assert previous.effective_to == date(2026, 12, 31)
+
+    assert result.approval_status == "approved"
+    assert result.effective_from == date(2027, 1, 1)
+    assert result.effective_to is None
+
+@pytest.mark.parametrize(
+    "invalid_date",
+    [
+        date(2025, 12, 31),
+        date(2026, 1, 1)
+    ]
+)
+def test_invalid_approval_date(
+    approval_setup,
+    db_connection,
+    invalid_date
+):
+
+    repository, create_draft = approval_setup
+
+    v1 = create_draft("V1")
+    v2 = create_draft("V2")
+
+    repository.approve_policy(v1, date(2026, 1, 1))
+
+    db_connection.begin_nested()
+
+    with pytest.raises(ValueError, match="Effective date"):
+        repository.approve_policy(v2, invalid_date)
+
+    status = db_connection.execute(
+        select(PolicyVersionORM.approval_status)
+        .where(
+            PolicyVersionORM.policy_version_id == v2
+        )
+    ).scalar_one()
+
+    assert status == "draft"
+
+def test_reject_draft(approval_setup, db_connection):
+
+    repository, create_draft = approval_setup
+
+    version_id = create_draft("V1")
+
+    result = repository.reject_policy(version_id)
+
+    assert result.policy_version_id == version_id
+    assert result.approval_status == "rejected"
+    assert result.effective_from is None
+    assert result.effective_to is None
+
+    status = db_connection.execute(
+        select(PolicyVersionORM.approval_status)
+        .where(
+            PolicyVersionORM.policy_version_id == version_id
+        )
+    ).scalar_one()
+
+    assert status == "rejected"
+
+@pytest.mark.parametrize(
+    "initial_action, next_action",
+    [
+        ("approve", "approve"),
+        ("approve", "reject"),
+        ("reject", "approve"),
+        ("reject", "reject")
+    ]
+)
+def test_invalid_policy_transitions(
+    approval_setup,
+    db_connection,
+    initial_action,
+    next_action
+):
+
+    repository, create_draft = approval_setup
+
+    version_id = create_draft("V1")
+
+    if initial_action == "approve":
+        repository.approve_policy(
+            version_id,
+            date(2026, 1, 1)
+        )
+    else:
+        repository.reject_policy(version_id)
+
+    db_connection.begin_nested()
+
+    with pytest.raises(ValueError):
+
+        if next_action == "approve":
+            repository.approve_policy(
+                version_id,
+                date(2027, 1, 1)
+            )
+        else:
+            repository.reject_policy(version_id)
+
+    status = db_connection.execute(
+        select(PolicyVersionORM.approval_status)
+        .where(
+            PolicyVersionORM.policy_version_id == version_id
+        )
+    ).scalar_one()
+
+    expected_status = (
+        "approved" if initial_action == "approve"
+        else "rejected"
+    )
+
+    assert status == expected_status
+
+@pytest.mark.parametrize("action", ["approve", "reject"])
+def test_missing_policy(
+    approval_setup,
+    db_connection,
+    action
+):
+
+    repository, _ = approval_setup
+
+    db_connection.begin_nested()
+
+    with pytest.raises(ValueError):
+
+        if action == "approve":
+            repository.approve_policy(
+                uuid4(),
+                date(2026, 1, 1)
+            )
+        else:
+            repository.reject_policy(uuid4())
+
+def test_approval_transaction_rollback(
+    approval_setup,
+    db_connection
+):
+
+    repository, create_draft = approval_setup
+
+    v1 = create_draft("V1")
+    v2 = create_draft("V2")
+
+    repository.approve_policy(v1, date(2026, 1, 1))
+
+    db_connection.begin_nested()
+
+    # Simulate failure after the previous version is flushed
+    with patch(
+        "document_repository.PolicyApprovalResult",
+        side_effect=ValueError("Simulated validation failure")
+    ):
+
+        with pytest.raises(
+            ValueError,
+            match="Simulated validation failure"
+        ):
+            repository.approve_policy(
+                v2,
+                date(2027, 1, 1)
+            )
+
+    previous = db_connection.execute(
+        select(
+            PolicyVersionORM.approval_status,
+            PolicyVersionORM.effective_to
+        ).where(
+            PolicyVersionORM.policy_version_id == v1
+        )
+    ).one()
+
+    draft = db_connection.execute(
+        select(
+            PolicyVersionORM.approval_status,
+            PolicyVersionORM.effective_from
+        ).where(
+            PolicyVersionORM.policy_version_id == v2
+        )
+    ).one()
+
+    assert previous.approval_status == "approved"
+    assert previous.effective_to is None
+
+    assert draft.approval_status == "draft"
+    assert draft.effective_from is None
