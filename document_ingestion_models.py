@@ -1,6 +1,8 @@
 from pydantic import BaseModel
 from langchain_core.documents import Document
 from uuid import UUID
+from datetime import date
+from typing import Literal
 
 
 class ChunkingResult(BaseModel):
@@ -20,3 +22,9 @@ class IngestionResult(BaseModel):
 class PolicyVersionLookup(BaseModel):
     policy_version_id: UUID
     content_hash: str
+
+class PolicyApprovalResult(BaseModel):
+    policy_version_id: UUID
+    approval_status: Literal["approved", "rejected"]
+    effective_from: date | None
+    effective_to: date | None

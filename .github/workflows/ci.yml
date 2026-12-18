@@ -74,6 +74,13 @@ jobs:
                 dq.policy_versions,
                 dq.document_parents,
                 dq.document_chunks
+                TO ai_dq_user;" \
+            -c "GRANT UPDATE (
+                approval_status,
+                effective_from,
+                effective_to
+                )
+                ON dq.policy_versions
                 TO ai_dq_user;"
 
       - name: Run tests
