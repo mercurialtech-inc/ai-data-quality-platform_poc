@@ -1,0 +1,21 @@
+question,expected
+Are cancelled payments included in Gross Revenue?,GROSS_REV
+Which date determines when processed refunds reduce Net Revenue?,NET_REV
+Can a refund-only day produce negative revenue?,NET_REV
+What prevents double counting when a payment has multiple refunds?,NET_REV
+How do Gross Revenue and Net Revenue differ?,GROSS_REV|NET_REV
+Can cumulative refunds exceed the original payment?,CATALOG
+What is the grain of reported_revenue?,CATALOG
+How much is the processor fee per payout?,SETTLEMENT
+Does a deposit on the deadline count as timely?,DEADLINE
+Which linked bank entries count towards the amount received?,BANK
+Is an overpayment an amount failure even if timing passes?,AMOUNT|TIMING
+Does a shortfall prove the bank was at fault?,EVIDENCE
+What is the maximum number of refunds per payment?,
+How long does a pending refund take to process?,
+What is the fee for cancelling a payment?,
+What is the employee vacation policy?,
+Which date should we use as the evaluation snapshot?,SCOPE
+Must deposits arrive in a single bank entry?,CATALOG
+What happens if a payout is still short before its deadline?,AMOUNT
+Does a sent payout prove bank receipt?,CATALOG

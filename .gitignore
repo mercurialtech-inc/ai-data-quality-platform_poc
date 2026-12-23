@@ -28,3 +28,7 @@ htmlcov/
 
 #Learning notes
 Learning Notes - AI Engg.csv
+
+#evaluation results for embedding threshold
+.eval-results/
+retrieval_results.csv

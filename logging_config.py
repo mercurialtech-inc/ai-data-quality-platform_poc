@@ -20,6 +20,16 @@ BIGQUERY_LOG_FIELDS = (
     "truncation_reason"
 )
 
+RETRIEVAL_LOG_FIELDS = (
+    "embedding_latency_ms",
+    "retrieval_latency_ms",
+    "reranking_latency_ms",
+    "retrieved_count",
+    "selected_count",
+    "reranking_applied",
+    "failed_stage",
+)
+
 
 class JSONFormatter(logging.Formatter):
 
@@ -43,7 +53,7 @@ class JSONFormatter(logging.Formatter):
             "status": getattr(record, "status", None)
         }
 
-        for field in BIGQUERY_LOG_FIELDS:
+        for field in BIGQUERY_LOG_FIELDS + RETRIEVAL_LOG_FIELDS:
             if hasattr(record, field):
                 log[field] = getattr(record, field)
 
